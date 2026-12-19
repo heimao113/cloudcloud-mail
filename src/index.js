@@ -540,6 +540,7 @@ async function apiAdminOverview(request, env, user) {
     .all();
 
   const registrationOpen = (await getSetting(env, 'registration_open', '1')) !== '0';
+  const catchAllUnclaimed = (await getSetting(env, 'catch_all_unclaimed', '1')) !== '0';
   const qqConfig = await getQqConfig(env);
   const origin = new URL(request.url).origin;
   return json({
@@ -549,6 +550,7 @@ async function apiAdminOverview(request, env, user) {
     })),
     mailboxes: mailboxesResult.results || [],
     registration_open: registrationOpen,
+    catch_all_unclaimed: catchAllUnclaimed,
     mail_domain: env.MAIL_DOMAIN || '',
     qq: {
       app_id: qqConfig.appId,
@@ -590,11 +592,26 @@ async function apiAdminSaveQq(request, env, user) {
 async function apiAdminUpdateSettings(request, env, user) {
   if (!user.is_admin) throw new HttpError(403, '仅管理员可访问');
   const body = await readJson(request);
-  if (typeof body.registration_open !== 'boolean') {
-    throw new HttpError(400, 'registration_open 必须是布尔值');
+  const updated = {};
+
+  if (body.registration_open !== undefined) {
+    if (typeof body.registration_open !== 'boolean') {
+      throw new HttpError(400, 'registration_open 必须是布尔值');
+    }
+    await setSetting(env, 'registration_open', body.registration_open ? '1' : '0');
+    updated.registration_open = body.registration_open;
   }
-  await setSetting(env, 'registration_open', body.registration_open ? '1' : '0');
-  return json({ registration_open: body.registration_open });
+
+  if (body.catch_all_unclaimed !== undefined) {
+    if (typeof body.catch_all_unclaimed !== 'boolean') {
+      throw new HttpError(400, 'catch_all_unclaimed 必须是布尔值');
+    }
+    await setSetting(env, 'catch_all_unclaimed', body.catch_all_unclaimed ? '1' : '0');
+    updated.catch_all_unclaimed = body.catch_all_unclaimed;
+  }
+
+  if (!Object.keys(updated).length) throw new HttpError(400, '没有可更新的设置');
+  return json(updated);
 }
 
 async function apiAdminDeleteUser(env, user, userId) {

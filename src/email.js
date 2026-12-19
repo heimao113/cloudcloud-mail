@@ -1,5 +1,5 @@
 import PostalMime from 'postal-mime';
-import { ensureSchema } from './db.js';
+import { ensureSchema, getSetting } from './db.js';
 import { notifyNewEmail } from './qq.js';
 
 const MAX_BODY_CHARS = 100000;
@@ -17,14 +17,40 @@ export async function handleIncomingEmail(message, env) {
     return;
   }
 
-  const mailbox = await env.DB
+  let mailbox = await env.DB
     .prepare('SELECT id, user_id FROM mailboxes WHERE prefix = ? COLLATE NOCASE')
     .bind(prefix)
     .first();
+
   if (!mailbox) {
-    // 只接收已经有人认领的前缀，未知前缀直接丢弃
-    console.log(`[mail] drop: unclaimed prefix "${prefix}" (${toAddr})`);
-    return;
+    // 默认接收所有未认领前缀的邮件：自动创建前缀并归到管理员，避免丢信
+    const catchAllEnabled = (await getSetting(env, 'catch_all_unclaimed', '1')) !== '0';
+    if (!catchAllEnabled) {
+      console.log(`[mail] drop: unclaimed prefix "${prefix}" (${toAddr})`);
+      return;
+    }
+
+    const admin = await env.DB
+      .prepare('SELECT id FROM users WHERE is_admin = 1 ORDER BY id ASC LIMIT 1')
+      .first();
+    if (!admin) {
+      console.log(`[mail] drop: no admin user for unclaimed prefix "${prefix}"`);
+      return;
+    }
+
+    await env.DB
+      .prepare('INSERT OR IGNORE INTO mailboxes (prefix, user_id, created_at) VALUES (?, ?, ?)')
+      .bind(prefix, admin.id, new Date().toISOString())
+      .run();
+    mailbox = await env.DB
+      .prepare('SELECT id, user_id FROM mailboxes WHERE prefix = ? COLLATE NOCASE')
+      .bind(prefix)
+      .first();
+    if (!mailbox) {
+      console.log(`[mail] drop: failed to auto-create prefix "${prefix}"`);
+      return;
+    }
+    console.log(`[mail] auto-created unclaimed prefix "${prefix}" for admin (user_id=${admin.id})`);
   }
 
   let parsed;

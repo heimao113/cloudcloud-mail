@@ -1145,6 +1145,7 @@
                   '<div class="stat"><div class="num">' + totalEmails + '</div><div class="label">邮件总数</div></div>' +
                 '</div>' +
                 '<label class="switch-row"><input type="checkbox" id="toggle-registration"' + (d.registration_open ? ' checked' : '') + '><span>允许新用户自行注册（关闭后只有已有用户可以登录）</span></label>' +
+                '<label class="switch-row" style="margin-top:8px"><input type="checkbox" id="toggle-catchall"' + (d.catch_all_unclaimed ? ' checked' : '') + '><span>接收所有未认领前缀的邮件（自动创建前缀并归到管理员，避免丢信）</span></label>' +
                 qqSection +
                 '<div class="admin-section">' +
                   '<h3>用户列表</h3>' +
@@ -1176,6 +1177,20 @@
             state.adminData.registration_open = checked;
             if (state.status) state.status.registration_open = checked;
             showToast(checked ? '已开放新用户注册' : '已关闭新用户注册', 'ok');
+          } catch (err) {
+            ev.target.checked = !checked;
+            showToast(err.message || '保存失败', 'error');
+          }
+        });
+        document.getElementById('toggle-catchall').addEventListener('change', async function (ev) {
+          const checked = ev.target.checked;
+          try {
+            await api('/api/admin/settings', {
+              method: 'PATCH',
+              body: { catch_all_unclaimed: checked },
+            });
+            state.adminData.catch_all_unclaimed = checked;
+            showToast(checked ? '已开启：未认领前缀的邮件自动归到管理员' : '已关闭：未认领前缀的邮件将被丢弃', 'ok');
           } catch (err) {
             ev.target.checked = !checked;
             showToast(err.message || '保存失败', 'error');
