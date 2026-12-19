@@ -46,6 +46,81 @@ async function cf(url, options = {}) {
   return data;
 }
 
+async function diagnoseToken() {
+  console.log('[diag] 正在检查 Cloudflare Token 信息（不会输出 Token 值）...');
+  try {
+    const verifyRes = await fetch('https://api.cloudflare.com/client/v4/user/tokens/verify', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const verify = await verifyRes.json().catch(() => null);
+    if (!verifyRes.ok || !verify?.success) {
+      console.log(
+        `[diag] Token 校验失败（HTTP ${verifyRes.status}）：${JSON.stringify(verify?.errors || verify)}`,
+      );
+    } else {
+      console.log(
+        `[diag] Token 校验通过：status=${verify.result?.status}, expires_on=${verify.result?.expires_on || 'never'}`,
+      );
+      const tokenId = verify.result?.id;
+      let details = null;
+      if (tokenId) {
+        for (const detailUrl of [
+          `https://api.cloudflare.com/client/v4/user/tokens/${tokenId}`,
+          `https://api.cloudflare.com/client/v4/accounts/${accountId}/tokens/${tokenId}`,
+        ]) {
+          try {
+            const detailRes = await fetch(detailUrl, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const detailData = await detailRes.json().catch(() => null);
+            if (detailRes.ok && detailData?.success && detailData.result) {
+              details = detailData.result;
+              break;
+            }
+          } catch {
+            // ignore and try next endpoint
+          }
+        }
+      }
+      if (!details) {
+        console.log('[diag] Token 有效，但无法读取其权限明细（可能不是当前用户的 Token 或无读取权限）');
+      } else {
+        console.log(`[diag] Token 名称：${details.name || '(未命名)'}`);
+        const policies = Array.isArray(details.policies) ? details.policies : [];
+        for (const policy of policies) {
+          const groups = (policy.permission_groups || [])
+            .map((g) => g.name || g.id || 'unknown')
+            .join(', ');
+          console.log(
+            `[diag] 权限 effect=${policy.effect || 'allow'} | groups=[${groups}] | resources=${JSON.stringify(policy.resources || {})}`,
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.log(`[diag] Token 校验请求异常：${err?.message || err}`);
+  }
+
+  try {
+    const accRes = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const acc = await accRes.json().catch(() => null);
+    if (accRes.ok && acc?.success && acc.result) {
+      console.log(
+        `[diag] Account 校验通过：name=${acc.result.name || ''}, id=${acc.result.id || accountId}`,
+      );
+    } else {
+      console.log(
+        `[diag] Account 校验失败（HTTP ${accRes.status}）：${JSON.stringify(acc?.errors || acc)}`,
+      );
+    }
+  } catch (err) {
+    console.log(`[diag] Account 校验请求异常：${err?.message || err}`);
+  }
+}
+
 async function listDatabases(base) {
   const all = [];
   for (let page = 1; page <= 20; page++) {
@@ -56,6 +131,8 @@ async function listDatabases(base) {
   }
   return all;
 }
+
+await diagnoseToken();
 
 if (!databaseId) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database`;
