@@ -67,7 +67,6 @@ async function initDb(db) {
   await db.batch([
     ...SCHEMA_SQL.map((sql) => db.prepare(sql)),
     db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('registration_open', '1')"),
-    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('catch_all_unclaimed', '1')"),
   ]);
 
   let row = await db
