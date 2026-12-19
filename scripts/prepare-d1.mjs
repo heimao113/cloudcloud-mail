@@ -64,10 +64,26 @@ if (!databaseId) {
 
   if (!found) {
     console.log(`D1 数据库 "${dbName}" 不存在，正在创建...`);
-    const created = await cf(base, {
-      method: 'POST',
-      body: JSON.stringify({ name: dbName }),
-    });
+    let created;
+    try {
+      created = await cf(base, {
+        method: 'POST',
+        body: JSON.stringify({ name: dbName }),
+      });
+    } catch (err) {
+      if (/HTTP 401|HTTP 403|Authentication error/i.test(String(err?.message || err))) {
+        throw new Error(
+          '查询 D1 列表成功，但创建 D1 数据库失败：这通常是 Token 只有 D1 的 Read 权限、没有 Edit 权限。\n' +
+            '请到 Cloudflare → My Profile → API Tokens 编辑当前 Token，把权限改为：\n' +
+            '  - Account → Cloudflare Workers Scripts → Edit\n' +
+            '  - Account → D1 → Edit（不是 Read）\n' +
+            '保存后直接重跑 workflow（若 Token 值变化请同步更新 GitHub Secret）。\n' +
+            '或者手动在 Cloudflare Dashboard → Storage & Databases → D1 创建 cf-mail-db，把它的 database_id 加到 GitHub Secret `D1_DATABASE_ID` 后再重跑。\n\n' +
+            `原始错误：${err.message}`,
+        );
+      }
+      throw err;
+    }
     found = created?.result && created.result.uuid ? created.result : null;
     if (!found) {
       databases = await listDatabases(base);
