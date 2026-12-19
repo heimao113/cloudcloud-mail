@@ -10,6 +10,7 @@ import {
 } from './auth.js';
 import { handleIncomingEmail } from './email.js';
 import { getQqConfig, handleQqWebhook, maskOpenid, sendQqToUser } from './qq.js';
+import { getTranslateConfig } from './translate.js';
 
 const MAX_MAILBOXES_PER_USER = 20;
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,31}$/;
@@ -79,6 +80,9 @@ async function handleApi(request, env, url, ctx) {
     return apiAdminUpdateSettings(request, env, user);
   }
   if (method === 'PUT' && path === '/api/admin/qq') return apiAdminSaveQq(request, env, user);
+  if (method === 'PUT' && path === '/api/admin/translation') {
+    return apiAdminSaveTranslation(request, env, user);
+  }
 
   let match;
   if ((match = path.match(/^\/api\/mailboxes\/(\d+)$/)) && method === 'DELETE') {
@@ -541,6 +545,7 @@ async function apiAdminOverview(request, env, user) {
 
   const registrationOpen = (await getSetting(env, 'registration_open', '1')) !== '0';
   const qqConfig = await getQqConfig(env);
+  const translateConfig = await getTranslateConfig(env);
   const origin = new URL(request.url).origin;
   return json({
     users: (usersResult.results || []).map((u) => ({
@@ -557,6 +562,65 @@ async function apiAdminOverview(request, env, user) {
       configured: qqConfig.configured,
       webhook_url: `${origin}/api/qq/webhook`,
     },
+    translation: {
+      enabled: translateConfig.enabled,
+      provider: translateConfig.provider,
+      target_lang: translateConfig.targetLang,
+      source_lang: translateConfig.sourceLang,
+      api_base: translateConfig.apiBase,
+      model: translateConfig.model,
+      has_api_key: !!translateConfig.apiKey,
+    },
+  });
+}
+
+async function apiAdminSaveTranslation(request, env, user) {
+  if (!user.is_admin) throw new HttpError(403, '仅管理员可访问');
+  const body = await readJson(request);
+  const existing = await getTranslateConfig(env);
+
+  const provider =
+    body.provider === 'openai' ? 'openai' : body.provider === 'free' ? 'free' : existing.provider;
+  const targetLang =
+    typeof body.target_lang === 'string' && body.target_lang.trim()
+      ? body.target_lang.trim().slice(0, 16)
+      : existing.targetLang;
+  const sourceLang =
+    typeof body.source_lang === 'string' && body.source_lang.trim()
+      ? body.source_lang.trim().slice(0, 16)
+      : existing.sourceLang;
+  const apiBase = typeof body.api_base === 'string' ? body.api_base.trim() : existing.apiBase;
+  const model = typeof body.model === 'string' ? body.model.trim() : existing.model;
+  const providedKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+  const enabled = typeof body.enabled === 'boolean' ? body.enabled : existing.enabled;
+
+  if (provider === 'openai') {
+    if (!apiBase || !model) {
+      throw new HttpError(400, '使用 OpenAI 兼容接口时请填写 API Base URL 和 Model');
+    }
+    if (!providedKey && !existing.apiKey) {
+      throw new HttpError(400, '使用 OpenAI 兼容接口时请填写 API Key');
+    }
+  }
+
+  await setSetting(env, 'translate_enabled', enabled ? '1' : '0');
+  await setSetting(env, 'translate_provider', provider);
+  await setSetting(env, 'translate_target', targetLang);
+  await setSetting(env, 'translate_source', sourceLang);
+  await setSetting(env, 'translate_api_base', apiBase);
+  await setSetting(env, 'translate_model', model);
+  if (providedKey) await setSetting(env, 'translate_api_key', providedKey);
+
+  const updated = await getTranslateConfig(env);
+  return json({
+    ok: true,
+    enabled: updated.enabled,
+    provider: updated.provider,
+    target_lang: updated.targetLang,
+    source_lang: updated.sourceLang,
+    api_base: updated.apiBase,
+    model: updated.model,
+    has_api_key: !!updated.apiKey,
   });
 }
 

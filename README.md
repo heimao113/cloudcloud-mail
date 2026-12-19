@@ -9,7 +9,8 @@
 - **查看已占用前缀**：侧边栏实时展示所有用户已认领的前缀；创建前缀时自动检查并提示「可以使用 / 已被占用」
 - **收邮件**：通过 Cloudflare Email Routing 接收任意前缀邮件，存入 D1
 - **网页收件箱**：按前缀筛选、全部邮件、搜索发件人/主题/正文、分页、已读/未读、删除；HTML 邮件用沙箱 iframe 安全渲染
-- **QQ 个人通知（可选）**：接入官方 QQ 机器人（QQ 开放平台），每个用户可绑定自己的 QQ，有新邮件时通过机器人**单聊**私信通知（不发群消息）
+- **QQ 个人通知（可选）**：接入官方 QQ 机器人（QQ 开放平台），每个用户可绑定自己的 QQ，有新邮件时通过机器人**单聊**私信通知（不发群消息）；通知可附带邮件主题和摘要的中文翻译
+- **邮件翻译（可选）**：QQ 通知中附带翻译后的主题和摘要，支持免费公共接口（免 Key）或 OpenAI 兼容接口（DeepSeek/OpenAI 等）
 - **自动建表**：首次请求/收信时自动执行 `CREATE TABLE IF NOT EXISTS`，升级代码也不会丢数据
 - **安全**：密码 PBKDF2-SHA256 加盐哈希；登录会话用 HMAC 签名 HttpOnly Cookie；会话密钥自动生成并存在 D1，不需要额外 Secret
 
@@ -23,6 +24,7 @@ src/db.js               自动建表与 D1 封装
 src/auth.js             密码哈希与会话 Cookie
 src/email.js            postal-mime 解析来信并入库
 src/qq.js               官方 QQ 机器人：Webhook 验签、绑定、单聊通知
+src/translate.js        邮件翻译（免费接口 / OpenAI 兼容接口）
 src/ui.html             单页前端（HTML/CSS/JS，无外部资源）
 scripts/prepare-d1.mjs  GitHub Actions 部署前自动查找/创建 D1 并写入 wrangler.toml
 wrangler.toml           Worker / D1 配置
@@ -143,6 +145,21 @@ https://cf-mail.<你的子域>.workers.dev
 - 主动单聊消息受 QQ 开放平台权限与频控限制；如发送失败，Worker 日志中会记录 `[qq] notify failed`，**不会影响邮件正常入库**
 - 如果 QQ 开放平台开启了 IP 白名单限制，需要注意 Cloudflare Workers 的出口 IP 不固定，可能会导致调用 QQ API 失败；建议关闭 IP 白名单或按平台实际情况调整
 - AppID / ClientSecret 保存在 D1 的 `settings` 表中，接口不会返回 ClientSecret；也可以改用环境变量 `QQ_BOT_APP_ID` / `QQ_BOT_CLIENT_SECRET`（需要自己在 Cloudflare Worker 里设置 Secret，页面配置优先）
+
+## 邮件翻译（QQ 通知附带译文）
+
+新邮件触发 QQ 私聊通知时，会自动翻译邮件的**主题 + 摘要**并附在通知里（默认翻译成简体中文）。翻译失败时会自动保留原文发送，不影响收信和通知。
+
+管理员后台 → **管理 → 邮件翻译（QQ 通知附带译文）** 可配置：
+
+- **启用邮件翻译**：开关
+- **翻译服务**：
+  - `免费公共接口`：无需 API Key（MyMemory + Google 兜底），默认英文 → 中文；质量一般、受公共额度限制，适合验证码类短邮件
+  - `OpenAI 兼容接口`：填写 API Base URL、API Key、Model（例如 DeepSeek 的 `https://api.deepseek.com/v1` + `deepseek-chat`，或 OpenAI 的 `https://api.openai.com/v1` + `gpt-4o-mini`），翻译质量更好
+- **目标语言**：简体中文 / 繁體中文 / English / 日本語 / 한국어
+- **源语言**：免费接口使用，默认 `en`
+
+注意：开启翻译后，邮件主题和摘要片段会发送给你选择的翻译服务接口；API Key 保存在 D1 的 `settings` 表中，接口不会返回明文。如果 QQ 通知没有绑定或未配置 QQ 机器人，不会触发翻译。
 
 ## 本地开发
 

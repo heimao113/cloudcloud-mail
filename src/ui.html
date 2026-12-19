@@ -1111,6 +1111,40 @@
             '</div>' +
           '</div>';
 
+        const tr = d.translation || {};
+        const targetLangs = [
+          ['zh-CN', '简体中文'],
+          ['zh-TW', '繁體中文'],
+          ['en', 'English'],
+          ['ja', '日本語'],
+          ['ko', '한국어'],
+        ];
+        const targetOptions = targetLangs.map(function (item) {
+          return '<option value="' + item[0] + '"' + (tr.target_lang === item[0] ? ' selected' : '') + '>' + item[1] + '</option>';
+        }).join('');
+        const translationSection =
+          '<div class="admin-section">' +
+            '<h3>邮件翻译（QQ 通知附带译文）</h3>' +
+            '<div class="qq-admin-box">' +
+              '<p class="qq-admin-tip">开启后，QQ 新邮件通知会附带主题和摘要的译文（默认翻译成简体中文）；翻译失败会自动保留原文，不影响通知发送。免费接口无需配置即可使用（英文→中文效果尚可，有公共额度限制）；如需更好的质量可切换为 OpenAI 兼容接口（如 DeepSeek、OpenAI）。</p>' +
+              '<label class="switch-row"><input type="checkbox" id="tr-enabled"' + (tr.enabled ? ' checked' : '') + '><span>启用邮件翻译</span></label>' +
+              '<label class="field"><span>翻译服务</span>' +
+                '<select class="input" id="tr-provider">' +
+                  '<option value="free"' + (tr.provider !== 'openai' ? ' selected' : '') + '>免费公共接口（免 Key，质量一般，有额度限制）</option>' +
+                  '<option value="openai"' + (tr.provider === 'openai' ? ' selected' : '') + '>OpenAI 兼容接口（推荐，需 API Key）</option>' +
+                '</select>' +
+              '</label>' +
+              '<label class="field"><span>目标语言</span><select class="input" id="tr-target">' + targetOptions + '</select></label>' +
+              '<label class="field"><span>源语言（免费接口使用，默认 en）</span><input class="input" id="tr-source" value="' + esc(tr.source_lang || 'en') + '" placeholder="en"></label>' +
+              '<div id="tr-openai-fields" style="' + (tr.provider === 'openai' ? '' : 'display:none') + '">' +
+                '<label class="field"><span>API Base URL</span><input class="input" id="tr-api-base" value="' + esc(tr.api_base || '') + '" placeholder="例如 https://api.deepseek.com/v1"></label>' +
+                '<label class="field"><span>API Key</span><input class="input" id="tr-api-key" type="password" value="" placeholder="' + (tr.has_api_key ? '已保存，留空表示不修改' : '粘贴 API Key') + '" autocomplete="new-password"></label>' +
+                '<label class="field"><span>Model</span><input class="input" id="tr-model" value="' + esc(tr.model || '') + '" placeholder="例如 deepseek-chat 或 gpt-4o-mini"></label>' +
+              '</div>' +
+              '<div style="margin-top:4px"><button class="btn primary small" id="btn-save-translation" type="button">保存翻译设置</button></div>' +
+            '</div>' +
+          '</div>';
+
         const userRows = d.users.map(function (u) {
           const isSelf = state.user && u.id === state.user.id;
           return '<tr>' +
@@ -1146,6 +1180,7 @@
                 '</div>' +
                 '<label class="switch-row"><input type="checkbox" id="toggle-registration"' + (d.registration_open ? ' checked' : '') + '><span>允许新用户自行注册（关闭后只有已有用户可以登录）</span></label>' +
                 qqSection +
+                translationSection +
                 '<div class="admin-section">' +
                   '<h3>用户列表</h3>' +
                   '<div class="table-wrap"><table class="admin-table">' +
@@ -1206,6 +1241,34 @@
             state.adminData = await api('/api/admin/overview');
             renderAdmin();
             loadQqStatus();
+          } catch (err) {
+            showToast(err.message || '保存失败', 'error');
+            btn.disabled = false;
+          }
+        });
+        document.getElementById('tr-provider').addEventListener('change', function (ev) {
+          const fields = document.getElementById('tr-openai-fields');
+          if (fields) fields.style.display = ev.target.value === 'openai' ? '' : 'none';
+        });
+        document.getElementById('btn-save-translation').addEventListener('click', async function () {
+          const btn = this;
+          btn.disabled = true;
+          try {
+            await api('/api/admin/translation', {
+              method: 'PUT',
+              body: {
+                enabled: document.getElementById('tr-enabled').checked,
+                provider: document.getElementById('tr-provider').value,
+                target_lang: document.getElementById('tr-target').value,
+                source_lang: document.getElementById('tr-source').value.trim(),
+                api_base: document.getElementById('tr-api-base').value.trim(),
+                api_key: document.getElementById('tr-api-key').value.trim(),
+                model: document.getElementById('tr-model').value.trim(),
+              },
+            });
+            showToast('翻译设置已保存', 'ok');
+            state.adminData = await api('/api/admin/overview');
+            renderAdmin();
           } catch (err) {
             showToast(err.message || '保存失败', 'error');
             btn.disabled = false;

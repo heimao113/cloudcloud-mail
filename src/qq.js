@@ -1,6 +1,7 @@
 import nacl from 'tweetnacl';
 import { getSetting } from './db.js';
 import { HttpError, json } from './util.js';
+import { translateText } from './translate.js';
 
 const encoder = new TextEncoder();
 const QQ_TOKEN_URL = 'https://bots.qq.com/app/getAppAccessToken';
@@ -193,14 +194,29 @@ export async function notifyNewEmail(env, userId, info) {
       .first();
     if (!binding?.openid) return;
 
+    const subject = info.subject || '(无主题)';
+    const rawSnippet = String(info.snippet || '').replace(/\s+/g, ' ').trim();
+    const snippet = rawSnippet.slice(0, 120);
+
+    // 翻译主题 + 摘要（失败则保留原文，不影响通知）
+    let translated = '';
+    try {
+      const translationInput = [subject, rawSnippet.slice(0, 300)].filter(Boolean).join('\n');
+      translated = (await translateText(env, translationInput)) || '';
+    } catch (err) {
+      console.error('[qq] translate failed:', err?.message || err);
+    }
+
     const lines = [
       '📬 你有新邮件',
       `收件：${info.toAddr}`,
       `发件：${info.fromAddr || '未知'}`,
-      `主题：${info.subject || '(无主题)'}`,
+      `主题：${subject}`,
     ];
-    const snippet = String(info.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (snippet) lines.push(`摘要：${snippet}`);
+    if (translated && translated.trim()) {
+      lines.push(`翻译：${translated.trim().replace(/\s+/g, ' ').slice(0, 700)}`);
+    }
 
     await sendC2CMessage(config, binding.openid, {
       content: lines.join('\n').slice(0, 1800),
