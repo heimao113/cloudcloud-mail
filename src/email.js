@@ -10,6 +10,7 @@ export async function handleIncomingEmail(message, env) {
   const toAddr = String(message.to || '').trim().toLowerCase();
   const atIndex = toAddr.lastIndexOf('@');
   const prefix = atIndex > 0 ? toAddr.slice(0, atIndex) : '';
+  console.log(`[mail] received: to=${toAddr} prefix=${prefix}`);
 
   if (!prefix) {
     console.log(`[mail] drop: invalid recipient ${toAddr}`);
@@ -53,6 +54,7 @@ export async function handleIncomingEmail(message, env) {
     )
     .bind(mailbox.id, toAddr, fromAddr, subject, textBody, htmlBody, new Date().toISOString())
     .run();
+  console.log(`[mail] stored: to=${toAddr} subject=${subject.slice(0, 80)}`);
 
   await notifyNewEmail(env, mailbox.user_id, {
     toAddr,
