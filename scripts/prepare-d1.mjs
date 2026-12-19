@@ -31,6 +31,16 @@ async function cf(url, options = {}) {
     const detail =
       (data && Array.isArray(data.errors) && data.errors.map((e) => `${e.code}: ${e.message}`).join('; ')) ||
       text.slice(0, 500);
+    if (res.status === 401 || res.status === 403 || /Authentication error/i.test(detail)) {
+      throw new Error(
+        `Cloudflare 认证失败（HTTP ${res.status}）：${detail}\n` +
+          '请检查：\n' +
+          '1) GitHub Secret `CLOUDFLARE_API_TOKEN` 是否为有效的 API Token（不要用 Global API Key，不要带 Bearer 前缀/空格）；\n' +
+          '2) Token 权限是否包含 Account → Cloudflare Workers Scripts → Edit 和 Account → D1 → Edit；\n' +
+          '3) Token 的 Account Resources 是否包含你的账号，且 `CLOUDFLARE_ACCOUNT_ID` 是同一个账号的 ID；\n' +
+          '4) Token 是否设置了 Client IP Filtering（若有请删除，GitHub Actions 出口 IP 不固定）。',
+      );
+    }
     throw new Error(`Cloudflare API 请求失败（HTTP ${res.status}）：${detail}`);
   }
   return data;
