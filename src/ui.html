@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CF Mail</title>
+  <style>
+    :root {
+      --bg: #f3f5fb;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #4f46e5;
+      --primary-dark: #4338ca;
+      --primary-soft: #eef2ff;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+    }
+    button, input { font: inherit; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, transform .05s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #f8fafc; }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+    .btn.ghost { background: transparent; }
+    .btn.subtle { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
+    .btn.danger-soft { background: #fef2f2; border-color: #fecaca; color: var(--danger); }
+    .btn.small { padding: 5px 10px; font-size: 13px; border-radius: 7px; }
+    .btn.block { width: 100%; padding: 10px 14px; }
+    .input {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 9px;
+      padding: 9px 11px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+    label.field { display: block; margin-bottom: 14px; }
+    label.field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+
+    /* Auth */
+    .auth-wrap {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      background: radial-gradient(900px 500px at 50% -10%, #e0e7ff 0%, transparent 70%), var(--bg);
+    }
+    .auth-brand { text-align: center; margin-bottom: 20px; }
+    .auth-brand .logo { font-size: 38px; line-height: 1; }
+    .auth-brand h1 { margin: 8px 0 4px; font-size: 24px; }
+    .auth-brand p { margin: 0; color: var(--muted); font-size: 13px; }
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 24px;
+    }
+    .auth-card h2 { margin: 0 0 8px; font-size: 18px; }
+    .auth-card .hint { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .auth-card .hint.center { text-align: center; margin: 14px 0 0; }
+    .auth-tabs {
+      display: flex;
+      gap: 6px;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+    .auth-tabs .tab {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .auth-tabs .tab.active { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+    .auth-tabs .tab:disabled { opacity: .45; cursor: not-allowed; }
+    .auth-error { color: var(--danger); font-size: 13px; margin: 0 0 12px; min-height: 18px; }
+    .fatal { padding: 48px 20px; text-align: center; color: var(--danger); }
+
+    /* App shell */
+    .app { height: 100%; display: flex; flex-direction: column; }
+    .topbar {
+      height: 56px;
+      flex: 0 0 auto;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      gap: 12px;
+    }
+    .brand { font-weight: 700; font-size: 17px; letter-spacing: -.2px; display: flex; align-items: center; gap: 8px; }
+    .top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .domain-badge {
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .user-chip { color: var(--muted); font-size: 13px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .app-body { flex: 1; min-height: 0; display: flex; }
+    .sidebar {
+      width: 270px;
+      flex: 0 0 270px;
+      background: #fff;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px;
+      overflow-y: auto;
+    }
+    .side-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 8px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .4px; }
+    .used-head { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+    .create-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    .prefix-input-row { display: flex; align-items: center; gap: 4px; }
+    .prefix-input-row .input { padding: 7px 9px; }
+    .prefix-input-row .at { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
+    .prefix-hint { font-size: 12px; color: var(--muted); margin: 6px 2px 8px; min-height: 16px; line-height: 1.4; }
+    .prefix-hint.good { color: var(--ok); }
+    .prefix-hint.bad { color: var(--danger); }
+    .create-actions { display: flex; gap: 6px; justify-content: flex-end; }
+    .mailbox-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      margin-bottom: 2px;
+    }
+    .mailbox-item:hover { background: #f8fafc; }
+    .mailbox-item.active { background: var(--primary-soft); }
+    .mailbox-item .mb-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .mb-prefix { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mb-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mb-meta { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+    .badge { background: var(--primary); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 6px; min-width: 19px; text-align: center; }
+    .icon-btn { border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: 16px; line-height: 1; padding: 3px 5px; border-radius: 6px; }
+    .icon-btn:hover { color: var(--danger); background: #fef2f2; }
+    .used-hint { font-size: 11px; color: #94a3b8; padding: 0 6px 8px; }
+    .used-list { display: flex; flex-direction: column; gap: 2px; }
+    .used-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 6px; border-radius: 7px; font-size: 12px; }
+    .used-item.mine { background: #f0fdf4; cursor: pointer; }
+    .used-item.mine:hover { background: #dcfce7; }
+    .used-prefix { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .used-owner { color: var(--muted); flex: 0 0 auto; font-size: 11px; }
+    .used-item.mine .used-owner { color: var(--ok); }
+    .main { flex: 1; min-width: 0; overflow-y: auto; padding: 18px 22px 28px; }
+    .main-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+    .main-head h1 { margin: 0 0 3px; font-size: 20px; letter-spacing: -.2px; word-break: break-all; }
+    .main-head .sub { color: var(--muted); font-size: 12px; }
+    .main-tools { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; min-width: 240px; }
+    .main-tools .search { max-width: 320px; padding: 8px 11px; }
+    .mail-list { display: flex; flex-direction: column; gap: 8px; }
+    .mail-item {
+      display: flex;
+      gap: 10px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .mail-item:hover { border-color: #c7d2fe; box-shadow: 0 4px 14px rgba(79, 70, 229, .08); }
+    .mail-dot { width: 8px; height: 8px; border-radius: 50%; background: transparent; margin-top: 6px; flex: 0 0 8px; }
+    .mail-item.unread .mail-dot { background: var(--primary); }
+    .mail-item.unread .mail-from, .mail-item.unread .mail-subject { font-weight: 700; }
+    .mail-main { flex: 1; min-width: 0; }
+    .mail-line { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+    .mail-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+    .mail-time { color: var(--muted); font-size: 12px; flex: 0 0 auto; }
+    .mail-subject { margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mail-snippet { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px; }
+    .mail-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag { font-size: 11px; background: #f1f5f9; color: var(--muted); border-radius: 5px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .empty { text-align: center; color: var(--muted); padding: 56px 16px; background: #fff; border: 1px dashed var(--border); border-radius: 12px; }
+    .pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; color: var(--muted); font-size: 13px; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, .45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 50;
+    }
+    .reader-modal, .admin-modal {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, .28);
+      width: 100%;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .reader-modal { max-width: 920px; }
+    .admin-modal { max-width: 980px; }
+    .reader-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; }
+    .reader-title-wrap { min-width: 0; }
+    .reader-head h2 { margin: 0 0 8px; font-size: 18px; word-break: break-word; }
+    .reader-meta { color: var(--muted); font-size: 12px; line-height: 1.7; word-break: break-word; }
+    .reader-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+    .reader-body { padding: 16px 18px 20px; overflow: auto; flex: 1; min-height: 0; }
+    .mail-frame { width: 100%; height: 65vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+    .plain-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; line-height: 1.7; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .admin-body { padding: 18px; overflow: auto; }
+    .admin-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .admin-head h2 { margin: 0; font-size: 18px; }
+    .admin-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 11px; padding: 12px; }
+    .stat .num { font-size: 22px; font-weight: 700; }
+    .stat .label { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .admin-section { margin-top: 20px; }
+    .admin-section h3 { margin: 0 0 8px; font-size: 14px; }
+    .switch-row { display: flex; align-items: center; gap: 10px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 4px; cursor: pointer; }
+    .switch-row input { width: 16px; height: 16px; accent-color: var(--primary); }
+    table.admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.admin-table th, table.admin-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    table.admin-table th { color: var(--muted); font-weight: 600; font-size: 12px; background: #f8fafc; }
+    table.admin-table tr:last-child td { border-bottom: 0; }
+    .table-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: auto; }
+    .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: #f1f5f9; color: var(--muted); }
+    .pill.admin { background: var(--primary-soft); color: var(--primary); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 20px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s, transform .2s;
+      z-index: 100;
+      max-width: min(90vw, 480px);
+      text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast.error { background: #b91c1c; }
+    .toast.ok { background: #15803d; }
+
+    @media (max-width: 780px) {
+      .app-body { flex-direction: column; }
+      .sidebar { width: 100%; flex: 0 0 auto; max-height: 42vh; border-right: 0; border-bottom: 1px solid var(--border); }
+      .main { padding: 14px; }
+      .topbar { padding: 0 12px; }
+      .domain-badge { display: none; }
+      .main-tools { min-width: 0; width: 100%; justify-content: flex-start; }
+      .main-tools .search { max-width: none; flex: 1; }
+      .reader-head { flex-direction: column; }
+      .reader-actions { width: 100%; justify-content: flex-end; }
+      .admin-stats { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const root = document.getElementById('root');
+      const modalRoot = document.getElementById('modal-root');
+      const toastEl = document.getElementById('toast');
+
+      const state = {
+        status: null,
+        user: null,
+        mailboxes: [],
+        prefixes: [],
+        selectedMailboxId: null,
+        emails: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 1,
+        q: '',
+        loadingEmails: false,
+        reader: null,
+        adminData: null,
+        authMode: 'login',
+      };
+
+      let listSeq = 0;
+      let toastTimer = null;
+      let searchTimer = null;
+
+      function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+        });
+      }
+
+      function showToast(message, kind) {
+        toastEl.textContent = message;
+        toastEl.className = 'toast show' + (kind ? ' ' + kind : '');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toastEl.className = 'toast';
+        }, 2800);
+      }
+
+      async function api(path, options) {
+        options = options || {};
+        const init = {
+          method: options.method || 'GET',
+          credentials: 'same-origin',
+          headers: {},
+        };
+        if (options.body !== undefined) {
+          init.headers['Content-Type'] = 'application/json';
+          init.body = JSON.stringify(options.body);
+        }
+        const res = await fetch(path, init);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (err) {
+          data = null;
+        }
+        if (!res.ok) {
+          const error = new Error((data && data.error) || ('请求失败（' + res.status + '）'));
+          error.status = res.status;
+          if (res.status === 401 && state.user) {
+            state.user = null;
+            showAuth();
+          }
+          throw error;
+        }
+        return data || {};
+      }
+
+      function parseDate(value) {
+        if (!value) return null;
+        let s = String(value);
+        if (!/[zZ]|[+-]\d\d:?\d\d$/.test(s)) s = s.replace(' ', 'T') + 'Z';
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+      }
+
+      function fmtTime(value) {
+        const d = parseDate(value);
+        if (!d) return '';
+        const now = new Date();
+        const opts = d.getFullYear() === now.getFullYear()
+          ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }
+          : { year: 'numeric', month: '2-digit', day: '2-digit' };
+        return d.toLocaleString('zh-CN', opts);
+      }
+
+      function fmtFullTime(value) {
+        const d = parseDate(value);
+        return d ? d.toLocaleString('zh-CN', { hour12: false }) : '';
+      }
+
+      function fullAddress(prefix) {
+        const domain = state.status && state.status.mail_domain;
+        return domain ? prefix + '@' + domain : prefix;
+      }
+
+      function bindFatalRetry() {
+        const btn = document.getElementById('fatal-retry');
+        if (btn) btn.addEventListener('click', function () { location.reload(); });
+      }
+
+      /* ---------------- Auth screens ---------------- */
+
+      function renderSetup() {
+        root.innerHTML =
+          '<div class="auth-wrap">' +
+            '<div class="auth-brand">' +
+              '<div class="logo">📬</div>' +
+              '<h1>CF Mail</h1>' +
+              '<p>部署在 Cloudflare 上的多人邮箱</p>' +
+            '</div>' +
+            '<div class="auth-card">' +
+              '<h2>初始化管理员账号</h2>' +
+              '<p class="hint">全新部署首次使用，请先创建管理员账号。创建完成后，其他用户可以在登录页自行注册。</p>' +
+              '<form id="setup-form" autocomplete="off">' +
+                '<label class="field"><span>管理员用户名</span><input class="input" id="setup-username" placeholder="例如 admin" autocomplete="username" required></label>' +
+                '<label class="field"><span>密码</span><input class="input" id="setup-password" type="password" placeholder="至少 6 位" autocomplete="new-password" required></label>' +
+                '<label class="field"><span>确认密码</span><input class="input" id="setup-confirm" type="password" placeholder="再输入一次密码" autocomplete="new-password" required></label>' +
+                '<div id="setup-error" class="auth-error"></div>' +
+                '<button class="btn primary block" type="submit">创建管理员并进入</button>' +
+              '</form>' +
+            '</div>' +
+          '</div>';
+
+        const form = document.getElementById('setup-form');
+        form.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          const username = document.getElementById('setup-username').value.trim();
+          const password = document.getElementById('setup-password').value;
+          const confirm = document.getElementById('setup-confirm').value;
+          const errEl = document.getElementById('setup-error');
+          errEl.textContent = '';
+          if (password !== confirm) {
+            errEl.textContent = '两次输入的密码不一致';
+            return;
+          }
+          const submit = form.querySelector('button[type="submit"]');
+          submit.disabled = true;
+          try {
+            const data = await api('/api/setup', { method: 'POST', body: { username: username, password: password } });
+            state.user = data.user;
+            state.status.initialized = true;
+            await enterApp();
+          } catch (err) {
+            errEl.textContent = err.message || '创建失败';
+          } finally {
+            submit.disabled = false;
+          }
+        });
+      }
+
+      function renderAuth() {
+        const open = !!(state.status && state.status.registration_open);
+        if (state.authMode === 'register' && !open) state.authMode = 'login';
+        const mode = state.authMode;
+        const domainText = state.status && state.status.mail_domain ? '收信域名：@' + esc(state.status.mail_domain) : '登录后认领你的邮箱前缀';
+
+        root.innerHTML =
+          '<div class="auth-wrap">' +
+            '<div class="auth-brand">' +
+              '<div class="logo">📬</div>' +
+              '<h1>CF Mail</h1>' +
+              '<p>' + domainText + '</p>' +
+            '</div>' +
+            '<div class="auth-card">' +
+              '<div class="auth-tabs">' +
+                '<button type="button" class="tab ' + (mode === 'login' ? 'active' : '') + '" id="tab-login">登录</button>' +
+                '<button type="button" class="tab ' + (mode === 'register' ? 'active' : '') + '" id="tab-register"' + (open ? '' : ' disabled') + '>注册</button>' +
+              '</div>' +
+              '<form id="auth-form" autocomplete="off">' +
+                '<label class="field"><span>用户名</span><input class="input" id="auth-username" autocomplete="username" placeholder="用户名" required></label>' +
+                '<label class="field"><span>密码</span><input class="input" id="auth-password" type="password" autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') + '" placeholder="密码" required></label>' +
+                (mode === 'register'
+                  ? '<label class="field"><span>确认密码</span><input class="input" id="auth-confirm" type="password" autocomplete="new-password" placeholder="再输入一次密码" required></label>'
+                  : '') +
+                '<div id="auth-error" class="auth-error"></div>' +
+                '<button class="btn primary block" type="submit">' + (mode === 'login' ? '登录' : '注册并登录') + '</button>' +
+              '</form>' +
+              (open ? '' : '<p class="hint center">管理员已关闭新用户注册</p>') +
+            '</div>' +
+          '</div>';
+
+        document.getElementById('tab-login').addEventListener('click', function () {
+          state.authMode = 'login';
+          renderAuth();
+        });
+        const tabRegister = document.getElementById('tab-register');
+        if (tabRegister && open) {
+          tabRegister.addEventListener('click', function () {
+            state.authMode = 'register';
+            renderAuth();
+          });
+        }
+
+        const form = document.getElementById('auth-form');
+        form.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          const username = document.getElementById('auth-username').value.trim();
+          const password = document.getElementById('auth-password').value;
+          const errEl = document.getElementById('auth-error');
+          errEl.textContent = '';
+          if (mode === 'register') {
+            const confirm = document.getElementById('auth-confirm').value;
+            if (password !== confirm) {
+              errEl.textContent = '两次输入的密码不一致';
+              return;
+            }
+          }
+          const submit = form.querySelector('button[type="submit"]');
+          submit.disabled = true;
+          try {
+            const data = await api(mode === 'login' ? '/api/login' : '/api/register', {
+              method: 'POST',
+              body: { username: username, password: password },
+            });
+            state.user = data.user;
+            await enterApp();
+          } catch (err) {
+            errEl.textContent = err.message || '操作失败';
+          } finally {
+            submit.disabled = false;
+          }
+        });
+      }
+
+      function showAuth() {
+        modalRoot.innerHTML = '';
+        state.reader = null;
+        state.adminData = null;
+        state.authMode = 'login';
+        if (state.status && !state.status.initialized) {
+          renderSetup();
+        } else {
+          renderAuth();
+        }
+      }
+
+      /* ---------------- App ---------------- */
+
+      async function enterApp() {
+        modalRoot.innerHTML = '';
+        state.selectedMailboxId = null;
+        state.q = '';
+        state.page = 1;
+        state.reader = null;
+        state.adminData = null;
+        state.authMode = 'login';
+
+        await Promise.all([loadMailboxes(), loadPrefixes()]);
+        renderAppShell();
+        await loadEmails();
+      }
+
+      async function loadMailboxes() {
+        const data = await api('/api/mailboxes');
+        state.mailboxes = data.mailboxes || [];
+        if (state.selectedMailboxId !== null && !state.mailboxes.some(function (m) { return m.id === state.selectedMailboxId; })) {
+          state.selectedMailboxId = null;
+        }
+      }
+
+      async function loadPrefixes() {
+        const data = await api('/api/prefixes');
+        state.prefixes = data.prefixes || [];
+      }
+
+      function renderAppShell() {
+        const domain = state.status && state.status.mail_domain ? state.status.mail_domain : '';
+        root.innerHTML =
+          '<div class="app">' +
+            '<header class="topbar">' +
+              '<div class="brand"><span>📬</span><span>CF Mail</span></div>' +
+              '<div class="top-right">' +
+                (domain ? '<span class="domain-badge" title="收信域名">@' + esc(domain) + '</span>' : '') +
+                (state.user && state.user.is_admin ? '<button class="btn subtle small" id="btn-admin">管理</button>' : '') +
+                '<span class="user-chip" title="当前登录用户">' + esc(state.user ? state.user.username : '') + '</span>' +
+                '<button class="btn ghost small" id="btn-logout">退出</button>' +
+              '</div>' +
+            '</header>' +
+            '<div class="app-body">' +
+              '<aside class="sidebar">' +
+                '<div class="side-head"><span>我的前缀</span><button class="btn primary small" id="btn-new-prefix">+ 新建</button></div>' +
+                '<div class="create-box hidden" id="create-box">' +
+                  '<div class="prefix-input-row">' +
+                    '<input class="input" id="new-prefix" maxlength="30" placeholder="输入前缀，例如 alice" autocomplete="off">' +
+                    (domain ? '<span class="at">@' + esc(domain) + '</span>' : '') +
+                  '</div>' +
+                  '<div class="prefix-hint" id="prefix-hint">输入前缀后会自动检查是否已被占用</div>' +
+                  '<div class="create-actions">' +
+                    '<button class="btn ghost small" id="btn-create-cancel">取消</button>' +
+                    '<button class="btn primary small" id="btn-create-confirm" disabled>创建</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div id="mailbox-list"></div>' +
+                '<div class="side-head used-head"><span>已占用前缀 <span id="used-count"></span></span></div>' +
+                '<div class="used-hint">所有用户已经认领的前缀，绿色的是你的</div>' +
+                '<div class="used-list" id="used-prefix-list"></div>' +
+              '</aside>' +
+              '<main class="main">' +
+                '<div class="main-head">' +
+                  '<div><h1 id="mail-title">全部邮件</h1><div class="sub" id="mail-sub"></div></div>' +
+                  '<div class="main-tools">' +
+                    '<input class="input search" id="search-input" placeholder="搜索发件人 / 主题 / 内容" value="' + esc(state.q) + '">' +
+                    '<button class="btn ghost" id="btn-refresh">刷新</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="mail-list" id="mail-list"></div>' +
+                '<div class="pager" id="pager"></div>' +
+              '</main>' +
+            '</div>' +
+          '</div>';
+
+        document.getElementById('btn-logout').addEventListener('click', logout);
+        const adminBtn = document.getElementById('btn-admin');
+        if (adminBtn) adminBtn.addEventListener('click', openAdmin);
+        document.getElementById('btn-refresh').addEventListener('click', async function () {
+          try {
+            await Promise.all([loadMailboxes(), loadPrefixes()]);
+            refreshSidebar();
+            await loadEmails();
+          } catch (err) {
+            showToast(err.message || '刷新失败', 'error');
+          }
+        });
+
+        const searchInput = document.getElementById('search-input');
+        searchInput.addEventListener('input', function () {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(function () {
+            state.q = searchInput.value.trim();
+            state.page = 1;
+            loadEmails();
+          }, 300);
+        });
+
+        document.getElementById('btn-new-prefix').addEventListener('click', function () {
+          const box = document.getElementById('create-box');
+          box.classList.toggle('hidden');
+          if (!box.classList.contains('hidden')) {
+            const input = document.getElementById('new-prefix');
+            input.focus();
+            updateCreateHint();
+          }
+        });
+        document.getElementById('btn-create-cancel').addEventListener('click', function () {
+          document.getElementById('create-box').classList.add('hidden');
+        });
+        document.getElementById('new-prefix').addEventListener('input', updateCreateHint);
+        document.getElementById('new-prefix').addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            createMailbox();
+          }
+        });
+        document.getElementById('btn-create-confirm').addEventListener('click', createMailbox);
+
+        document.getElementById('mailbox-list').addEventListener('click', function (ev) {
+          const del = ev.target.closest('[data-delete-mailbox]');
+          if (del) {
+            ev.stopPropagation();
+            deleteMailbox(Number(del.getAttribute('data-delete-mailbox')));
+            return;
+          }
+          const item = ev.target.closest('.mailbox-item');
+          if (!item) return;
+          const raw = item.getAttribute('data-id');
+          selectMailbox(raw === 'all' ? null : Number(raw));
+        });
+
+        document.getElementById('used-prefix-list').addEventListener('click', function (ev) {
+          const item = ev.target.closest('.used-item');
+          if (!item) return;
+          const prefix = item.getAttribute('data-prefix') || '';
+          const mb = state.mailboxes.find(function (m) {
+            return m.prefix.toLowerCase() === prefix.toLowerCase();
+          });
+          if (mb) selectMailbox(mb.id);
+        });
+
+        document.getElementById('mail-list').addEventListener('click', function (ev) {
+          const item = ev.target.closest('.mail-item');
+          if (!item) return;
+          openEmail(Number(item.getAttribute('data-email-id')));
+        });
+
+        document.getElementById('pager').addEventListener('click', function (ev) {
+          const btn = ev.target.closest('[data-page]');
+          if (!btn || btn.disabled) return;
+          const target = Number(btn.getAttribute('data-page'));
+          if (!Number.isFinite(target) || target < 1 || target > state.totalPages) return;
+          state.page = target;
+          loadEmails();
+        });
+
+        refreshSidebar();
+        updateMailHeader();
+      }
+
+      function refreshSidebar() {
+        const listEl = document.getElementById('mailbox-list');
+        const usedEl = document.getElementById('used-prefix-list');
+        if (!listEl || !usedEl) return;
+
+        const totalUnread = state.mailboxes.reduce(function (sum, m) { return sum + (m.unread || 0); }, 0);
+        let html = '';
+        html += '<div class="mailbox-item' + (state.selectedMailboxId === null ? ' active' : '') + '" data-id="all">' +
+          '<div class="mb-main"><span class="mb-prefix">📥 全部邮件</span><span class="mb-sub">我认领的所有前缀</span></div>' +
+          '<div class="mb-meta">' + (totalUnread ? '<span class="badge">' + totalUnread + '</span>' : '') + '</div>' +
+          '</div>';
+
+        if (!state.mailboxes.length) {
+          html += '<div class="used-hint" style="padding:10px 8px">还没有前缀，点右上角「+ 新建」认领一个</div>';
+        }
+
+        state.mailboxes.forEach(function (m) {
+          const addr = fullAddress(m.prefix);
+          html += '<div class="mailbox-item' + (state.selectedMailboxId === m.id ? ' active' : '') + '" data-id="' + m.id + '">' +
+            '<div class="mb-main">' +
+              '<span class="mb-prefix" title="' + esc(addr) + '">' + esc(m.prefix) + '</span>' +
+              '<span class="mb-sub" title="' + esc(addr) + '">' + esc(addr) + '</span>' +
+            '</div>' +
+            '<div class="mb-meta">' +
+              (m.unread ? '<span class="badge">' + m.unread + '</span>' : '') +
+              '<button class="icon-btn" data-delete-mailbox="' + m.id + '" title="删除这个前缀">×</button>' +
+            '</div>' +
+          '</div>';
+        });
+        listEl.innerHTML = html;
+
+        const usedCount = document.getElementById('used-count');
+        if (usedCount) usedCount.textContent = '(' + state.prefixes.length + ')';
+
+        if (!state.prefixes.length) {
+          usedEl.innerHTML = '<div class="used-hint" style="padding:4px 6px">暂无已占用前缀</div>';
+        } else {
+          usedEl.innerHTML = state.prefixes.map(function (p) {
+            return '<div class="used-item' + (p.is_mine ? ' mine' : '') + '" data-prefix="' + esc(p.prefix) + '" title="' + (p.is_mine ? '点击查看我的收件箱' : '已被 ' + esc(p.username) + ' 认领') + '">' +
+              '<span class="used-prefix">' + esc(fullAddress(p.prefix)) + '</span>' +
+              '<span class="used-owner">' + (p.is_mine ? '我' : esc(p.username)) + '</span>' +
+            '</div>';
+          }).join('');
+        }
+      }
+
+      function updateMailHeader() {
+        const titleEl = document.getElementById('mail-title');
+        const subEl = document.getElementById('mail-sub');
+        if (!titleEl || !subEl) return;
+        if (state.selectedMailboxId === null) {
+          titleEl.textContent = '全部邮件';
+          subEl.textContent = '共 ' + state.total + ' 封邮件';
+        } else {
+          const mb = state.mailboxes.find(function (m) { return m.id === state.selectedMailboxId; });
+          titleEl.textContent = mb ? fullAddress(mb.prefix) : '邮件';
+          subEl.textContent = '共 ' + state.total + ' 封邮件';
+        }
+      }
+
+      function updateCreateHint() {
+        const input = document.getElementById('new-prefix');
+        const hint = document.getElementById('prefix-hint');
+        const btn = document.getElementById('btn-create-confirm');
+        if (!input || !hint || !btn) return;
+        const raw = input.value.trim().toLowerCase();
+        const validFormat = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/.test(raw) && raw.indexOf('..') === -1;
+        const taken = raw && state.prefixes.some(function (p) { return p.prefix.toLowerCase() === raw; });
+        let msg = '';
+        let cls = '';
+        let disabled = true;
+        if (!raw) {
+          msg = '输入前缀后会自动检查是否已被占用';
+        } else if (!validFormat) {
+          msg = '格式：1-30 位小写字母/数字/._-，不能以符号开头或结尾';
+          cls = ' bad';
+        } else if (taken) {
+          msg = '该前缀已被占用，请换一个';
+          cls = ' bad';
+        } else {
+          msg = '可以使用' + (state.status && state.status.mail_domain ? '：' + raw + '@' + state.status.mail_domain : '');
+          cls = ' good';
+          disabled = false;
+        }
+        hint.textContent = msg;
+        hint.className = 'prefix-hint' + cls;
+        btn.disabled = disabled;
+      }
+
+      async function createMailbox() {
+        const input = document.getElementById('new-prefix');
+        if (!input) return;
+        const prefix = input.value.trim().toLowerCase();
+        const btn = document.getElementById('btn-create-confirm');
+        if (!prefix || (btn && btn.disabled)) return;
+        if (btn) btn.disabled = true;
+        try {
+          const data = await api('/api/mailboxes', { method: 'POST', body: { prefix: prefix } });
+          showToast('前缀 ' + data.mailbox.prefix + ' 创建成功', 'ok');
+          input.value = '';
+          const box = document.getElementById('create-box');
+          if (box) box.classList.add('hidden');
+          await Promise.all([loadMailboxes(), loadPrefixes()]);
+          state.selectedMailboxId = data.mailbox.id;
+          state.page = 1;
+          refreshSidebar();
+          await loadEmails();
+        } catch (err) {
+          showToast(err.message || '创建失败', 'error');
+          updateCreateHint();
+        }
+      }
+
+      async function deleteMailbox(id) {
+        const mb = state.mailboxes.find(function (m) { return m.id === id; });
+        if (!mb) return;
+        if (!window.confirm('确定删除前缀「' + mb.prefix + '」以及它下面的所有邮件吗？此操作不可恢复。')) return;
+        try {
+          await api('/api/mailboxes/' + id, { method: 'DELETE' });
+          showToast('已删除前缀 ' + mb.prefix, 'ok');
+          if (state.selectedMailboxId === id) state.selectedMailboxId = null;
+          await Promise.all([loadMailboxes(), loadPrefixes()]);
+          refreshSidebar();
+          state.page = 1;
+          await loadEmails();
+        } catch (err) {
+          showToast(err.message || '删除失败', 'error');
+        }
+      }
+
+      function selectMailbox(id) {
+        if (state.selectedMailboxId === id) return;
+        state.selectedMailboxId = id;
+        state.page = 1;
+        refreshSidebar();
+        updateMailHeader();
+        loadEmails();
+      }
+
+      async function loadEmails() {
+        const seq = ++listSeq;
+        state.loadingEmails = true;
+        renderMailList();
+        try {
+          const params = new URLSearchParams();
+          params.set('page', String(state.page));
+          params.set('limit', String(state.limit));
+          if (state.selectedMailboxId !== null) params.set('mailbox_id', String(state.selectedMailboxId));
+          if (state.q) params.set('q', state.q);
+          const data = await api('/api/emails?' + params.toString());
+          if (seq !== listSeq) return;
+          state.emails = data.items || [];
+          state.total = data.total || 0;
+          state.totalPages = data.total_pages || 1;
+          state.loadingEmails = false;
+          updateMailHeader();
+          renderMailList();
+          renderPager();
+        } catch (err) {
+          if (seq !== listSeq) return;
+          state.loadingEmails = false;
+          if (err.status === 401) return;
+          state.emails = [];
+          state.total = 0;
+          state.totalPages = 1;
+          renderMailList();
+          renderPager();
+          showToast(err.message || '加载邮件失败', 'error');
+        }
+      }
+
+      function renderMailList() {
+        const el = document.getElementById('mail-list');
+        if (!el) return;
+        if (state.loadingEmails) {
+          el.innerHTML = '<div class="empty">加载中...</div>';
+          return;
+        }
+        if (!state.emails.length) {
+          el.innerHTML = '<div class="empty">' +
+            (state.q ? '没有找到匹配「' + esc(state.q) + '」的邮件' : '还没有邮件。把邮件发到已认领的前缀地址即可收到。') +
+            '</div>';
+          return;
+        }
+        el.innerHTML = state.emails.map(function (e) {
+          return '<div class="mail-item' + (e.is_read ? '' : ' unread') + '" data-email-id="' + e.id + '">' +
+            '<div class="mail-dot"></div>' +
+            '<div class="mail-main">' +
+              '<div class="mail-line"><span class="mail-from">' + esc(e.from_addr || '(未知发件人)') + '</span><span class="mail-time">' + esc(fmtTime(e.created_at)) + '</span></div>' +
+              '<div class="mail-subject">' + esc(e.subject || '(无主题)') + '</div>' +
+              '<div class="mail-snippet">' + esc(e.snippet || '(无正文预览)') + '</div>' +
+              '<div class="mail-tags"><span class="tag">' + esc(e.prefix) + '</span><span class="tag">收件人：' + esc(e.to_addr) + '</span></div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      function renderPager() {
+        const el = document.getElementById('pager');
+        if (!el) return;
+        if (state.total === 0) {
+          el.innerHTML = '';
+          return;
+        }
+        if (state.totalPages <= 1) {
+          el.innerHTML = '<span>共 ' + state.total + ' 封邮件</span>';
+          return;
+        }
+        el.innerHTML =
+          '<button class="btn small" data-page="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>上一页</button>' +
+          '<span>第 ' + state.page + ' / ' + state.totalPages + ' 页 · 共 ' + state.total + ' 封</span>' +
+          '<button class="btn small" data-page="' + (state.page + 1) + '"' + (state.page >= state.totalPages ? ' disabled' : '') + '>下一页</button>';
+      }
+
+      async function openEmail(id) {
+        try {
+          const data = await api('/api/emails/' + id);
+          state.reader = data.email;
+          const item = state.emails.find(function (e) { return e.id === id; });
+          if (item && !item.is_read) {
+            item.is_read = true;
+            renderMailList();
+            await loadMailboxes();
+            refreshSidebar();
+          }
+          renderReader();
+        } catch (err) {
+          if (err.status !== 401) showToast(err.message || '打开邮件失败', 'error');
+        }
+      }
+
+      function renderReader(mode) {
+        const email = state.reader;
+        if (!email) return;
+        const hasHtml = !!(email.html_body && email.html_body.trim());
+        const hasText = !!(email.text_body && email.text_body.trim());
+        if (!mode) mode = hasHtml ? 'html' : 'text';
+        if (mode === 'html' && !hasHtml) mode = 'text';
+
+        modalRoot.innerHTML =
+          '<div class="modal-backdrop" id="reader-backdrop">' +
+            '<div class="reader-modal" role="dialog" aria-modal="true">' +
+              '<div class="reader-head">' +
+                '<div class="reader-title-wrap">' +
+                  '<h2>' + esc(email.subject || '(无主题)') + '</h2>' +
+                  '<div class="reader-meta">' +
+                    '<div><b>发件人：</b>' + esc(email.from_addr || '(未知)') + '</div>' +
+                    '<div><b>收件人：</b>' + esc(email.to_addr) + '</div>' +
+                    '<div><b>时间：</b>' + esc(fmtFullTime(email.created_at)) + '</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="reader-actions">' +
+                  (hasHtml && hasText ? '<button class="btn subtle small" id="btn-toggle-body">' + (mode === 'html' ? '显示纯文本' : '显示 HTML') + '</button>' : '') +
+                  '<button class="btn danger-soft small" id="btn-delete-email">删除</button>' +
+                  '<button class="btn ghost small" id="btn-close-reader">关闭</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="reader-body" id="reader-body"></div>' +
+            '</div>' +
+          '</div>';
+
+        const bodyEl = document.getElementById('reader-body');
+        if (mode === 'html') {
+          const iframe = document.createElement('iframe');
+          iframe.className = 'mail-frame';
+          iframe.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+          iframe.setAttribute('title', email.subject || '邮件内容');
+          iframe.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><base target="_blank">' +
+            '<style>body{margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",Arial,sans-serif;font-size:14px;line-height:1.65;color:#1e293b;word-break:break-word}img{max-width:100%;height:auto}a{color:#4f46e5}pre{white-space:pre-wrap}blockquote{margin:0;padding-left:12px;border-left:3px solid #cbd5e1;color:#64748b}table{max-width:100%}</style>' +
+            '</head><body>' + (email.html_body || '') + '</body></html>';
+          bodyEl.appendChild(iframe);
+        } else {
+          const pre = document.createElement('pre');
+          pre.className = 'plain-body';
+          pre.textContent = email.text_body || '(无正文)';
+          bodyEl.appendChild(pre);
+        }
+
+        const backdrop = document.getElementById('reader-backdrop');
+        backdrop.addEventListener('click', function (ev) {
+          if (ev.target === backdrop) closeReader();
+        });
+        document.getElementById('btn-close-reader').addEventListener('click', closeReader);
+        document.getElementById('btn-delete-email').addEventListener('click', function () {
+          deleteEmail(email.id);
+        });
+        const toggleBtn = document.getElementById('btn-toggle-body');
+        if (toggleBtn) {
+          toggleBtn.addEventListener('click', function () {
+            renderReader(mode === 'html' ? 'text' : 'html');
+          });
+        }
+      }
+
+      function closeReader() {
+        state.reader = null;
+        modalRoot.innerHTML = '';
+      }
+
+      async function deleteEmail(id) {
+        if (!window.confirm('确定删除这封邮件吗？')) return;
+        try {
+          await api('/api/emails/' + id, { method: 'DELETE' });
+          closeReader();
+          showToast('邮件已删除', 'ok');
+          await loadMailboxes();
+          refreshSidebar();
+          await loadEmails();
+        } catch (err) {
+          showToast(err.message || '删除失败', 'error');
+        }
+      }
+
+      /* ---------------- Admin ---------------- */
+
+      async function openAdmin() {
+        modalRoot.innerHTML = '<div class="modal-backdrop"><div class="admin-modal"><div class="admin-body">加载中...</div></div></div>';
+        try {
+          state.adminData = await api('/api/admin/overview');
+          renderAdmin();
+        } catch (err) {
+          modalRoot.innerHTML = '';
+          showToast(err.message || '加载管理数据失败', 'error');
+        }
+      }
+
+      function renderAdmin() {
+        const d = state.adminData;
+        if (!d) return;
+        const totalEmails = d.mailboxes.reduce(function (sum, m) { return sum + (m.email_count || 0); }, 0);
+        const totalUsers = d.users.length;
+
+        const userRows = d.users.map(function (u) {
+          const isSelf = state.user && u.id === state.user.id;
+          return '<tr>' +
+            '<td>' + esc(u.username) + (isSelf ? ' <span class="pill">当前</span>' : '') + '</td>' +
+            '<td>' + (u.is_admin ? '<span class="pill admin">管理员</span>' : '<span class="pill">用户</span>') + '</td>' +
+            '<td>' + (u.mailbox_count || 0) + '</td>' +
+            '<td>' + (u.email_count || 0) + '</td>' +
+            '<td>' + esc(fmtFullTime(u.created_at)) + '</td>' +
+            '<td>' + (isSelf ? '' : '<button class="btn danger-soft small" data-delete-user="' + u.id + '" data-username="' + esc(u.username) + '">删除用户</button>') + '</td>' +
+          '</tr>';
+        }).join('');
+
+        const mailboxRows = d.mailboxes.length
+          ? d.mailboxes.map(function (m) {
+              return '<tr>' +
+                '<td class="mono">' + esc(d.mail_domain ? m.prefix + '@' + d.mail_domain : m.prefix) + '</td>' +
+                '<td>' + esc(m.username) + '</td>' +
+                '<td>' + (m.email_count || 0) + '</td>' +
+                '<td>' + esc(fmtFullTime(m.created_at)) + '</td>' +
+              '</tr>';
+            }).join('')
+          : '<tr><td colspan="4" class="muted">暂无已占用前缀</td></tr>';
+
+        modalRoot.innerHTML =
+          '<div class="modal-backdrop" id="admin-backdrop">' +
+            '<div class="admin-modal" role="dialog" aria-modal="true">' +
+              '<div class="admin-head"><h2>管理后台</h2><button class="btn ghost small" id="btn-close-admin">关闭</button></div>' +
+              '<div class="admin-body">' +
+                '<div class="admin-stats">' +
+                  '<div class="stat"><div class="num">' + totalUsers + '</div><div class="label">注册用户</div></div>' +
+                  '<div class="stat"><div class="num">' + d.mailboxes.length + '</div><div class="label">已占用前缀</div></div>' +
+                  '<div class="stat"><div class="num">' + totalEmails + '</div><div class="label">邮件总数</div></div>' +
+                '</div>' +
+                '<label class="switch-row"><input type="checkbox" id="toggle-registration"' + (d.registration_open ? ' checked' : '') + '><span>允许新用户自行注册（关闭后只有已有用户可以登录）</span></label>' +
+                '<div class="admin-section">' +
+                  '<h3>用户列表</h3>' +
+                  '<div class="table-wrap"><table class="admin-table">' +
+                    '<thead><tr><th>用户名</th><th>角色</th><th>前缀数</th><th>邮件数</th><th>注册时间</th><th></th></tr></thead>' +
+                    '<tbody>' + userRows + '</tbody>' +
+                  '</table></div>' +
+                '</div>' +
+                '<div class="admin-section">' +
+                  '<h3>全部已占用前缀</h3>' +
+                  '<div class="table-wrap"><table class="admin-table">' +
+                    '<thead><tr><th>前缀 / 地址</th><th>所属用户</th><th>邮件数</th><th>创建时间</th></tr></thead>' +
+                    '<tbody>' + mailboxRows + '</tbody>' +
+                  '</table></div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        const backdrop = document.getElementById('admin-backdrop');
+        backdrop.addEventListener('click', function (ev) {
+          if (ev.target === backdrop) closeAdmin();
+        });
+        document.getElementById('btn-close-admin').addEventListener('click', closeAdmin);
+        document.getElementById('toggle-registration').addEventListener('change', async function (ev) {
+          const checked = ev.target.checked;
+          try {
+            await api('/api/admin/settings', { method: 'PATCH', body: { registration_open: checked } });
+            state.adminData.registration_open = checked;
+            if (state.status) state.status.registration_open = checked;
+            showToast(checked ? '已开放新用户注册' : '已关闭新用户注册', 'ok');
+          } catch (err) {
+            ev.target.checked = !checked;
+            showToast(err.message || '保存失败', 'error');
+          }
+        });
+        modalRoot.querySelectorAll('[data-delete-user]').forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            const id = Number(btn.getAttribute('data-delete-user'));
+            const username = btn.getAttribute('data-username') || '';
+            if (!window.confirm('确定删除用户「' + username + '」以及 TA 的所有前缀和邮件吗？此操作不可恢复。')) return;
+            try {
+              await api('/api/admin/users/' + id, { method: 'DELETE' });
+              showToast('已删除用户 ' + username, 'ok');
+              state.adminData = await api('/api/admin/overview');
+              renderAdmin();
+            } catch (err) {
+              showToast(err.message || '删除失败', 'error');
+            }
+          });
+        });
+      }
+
+      function closeAdmin() {
+        state.adminData = null;
+        if (!state.reader) modalRoot.innerHTML = '';
+      }
+
+      /* ---------------- Global ---------------- */
+
+      async function logout() {
+        try {
+          await api('/api/logout', { method: 'POST' });
+        } catch (err) {
+          // ignore
+        }
+        state.user = null;
+        showAuth();
+      }
+
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && modalRoot.innerHTML.trim()) {
+          if (state.adminData) closeAdmin();
+          else closeReader();
+        }
+      });
+
+      async function boot() {
+        try {
+          state.status = await api('/api/status');
+          state.user = state.status.user;
+          if (!state.status.initialized) {
+            renderSetup();
+            return;
+          }
+          if (!state.user) {
+            renderAuth();
+            return;
+          }
+          await enterApp();
+        } catch (err) {
+          root.innerHTML = '<div class="fatal">页面加载失败：' + esc(err.message || String(err)) +
+            '<div style="margin-top:14px"><button class="btn" id="fatal-retry">重试</button></div></div>';
+          bindFatalRetry();
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

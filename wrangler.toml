@@ -1,0 +1,17 @@
+name = "cf-mail"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cf-mail-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+# 可选：仅用于界面上显示完整邮箱地址，不影响收信
+MAIL_DOMAIN = ""
