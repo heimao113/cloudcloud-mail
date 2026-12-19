@@ -10,7 +10,7 @@ import {
 } from './auth.js';
 import { handleIncomingEmail } from './email.js';
 import { getQqConfig, handleQqWebhook, maskOpenid, sendQqToUser } from './qq.js';
-import { getTranslateConfig } from './translate.js';
+import { getTranslateConfig, translateLongText } from './translate.js';
 
 const MAX_MAILBOXES_PER_USER = 20;
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,31}$/;
@@ -87,6 +87,9 @@ async function handleApi(request, env, url, ctx) {
   let match;
   if ((match = path.match(/^\/api\/mailboxes\/(\d+)$/)) && method === 'DELETE') {
     return apiDeleteMailbox(env, user, Number(match[1]));
+  }
+  if ((match = path.match(/^\/api\/emails\/(\d+)\/translate$/)) && method === 'POST') {
+    return apiTranslateEmail(env, user, Number(match[1]));
   }
   if ((match = path.match(/^\/api\/emails\/(\d+)$/))) {
     if (method === 'GET') return apiGetEmail(env, user, Number(match[1]));
@@ -328,6 +331,9 @@ async function apiDeleteMailbox(env, user, mailboxId) {
   }
 
   await env.DB.batch([
+    env.DB.prepare(
+      'DELETE FROM translations WHERE email_id IN (SELECT id FROM emails WHERE mailbox_id = ?)',
+    ).bind(mailboxId),
     env.DB.prepare('DELETE FROM emails WHERE mailbox_id = ?').bind(mailboxId),
     env.DB.prepare('DELETE FROM mailboxes WHERE id = ?').bind(mailboxId),
   ]);
@@ -444,10 +450,83 @@ async function apiGetEmail(env, user, emailId) {
   return json({ email });
 }
 
+async function apiTranslateEmail(env, user, emailId) {
+  const email = await findUserEmail(env, user, emailId);
+  if (!email) throw new HttpError(404, '邮件不存在');
+
+  const config = await getTranslateConfig(env);
+  if (!config.enabled) throw new HttpError(400, '管理员尚未开启邮件翻译');
+  const targetLang = config.targetLang;
+
+  const cached = await env.DB
+    .prepare(
+      'SELECT translated_subject, translated_body FROM translations WHERE email_id = ? AND target_lang = ?',
+    )
+    .bind(emailId, targetLang)
+    .first();
+  if (cached) {
+    return json({
+      translated: true,
+      cached: true,
+      target_lang: targetLang,
+      translated_subject: cached.translated_subject || '',
+      translated_body: cached.translated_body || '',
+    });
+  }
+
+  const sourceSubject = String(email.subject || '').trim();
+  const sourceBody = String(email.text_body || '').trim();
+
+  try {
+    const translatedSubject = sourceSubject
+      ? await translateLongText(env, sourceSubject, config)
+      : '';
+    const translatedBody = sourceBody ? await translateLongText(env, sourceBody, config) : '';
+
+    const unchangedSubject = !sourceSubject || translatedSubject === sourceSubject;
+    const unchangedBody = !sourceBody || translatedBody === sourceBody;
+    if (unchangedSubject && unchangedBody) {
+      return json({
+        translated: false,
+        skipped: true,
+        target_lang: targetLang,
+        message: '邮件内容已经是目标语言，无需翻译',
+      });
+    }
+
+    const now = new Date().toISOString();
+    await env.DB
+      .prepare(
+        `INSERT INTO translations (email_id, target_lang, translated_subject, translated_body, created_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(email_id, target_lang) DO UPDATE SET
+           translated_subject = excluded.translated_subject,
+           translated_body = excluded.translated_body,
+           created_at = excluded.created_at`,
+      )
+      .bind(emailId, targetLang, translatedSubject, translatedBody, now)
+      .run();
+
+    return json({
+      translated: true,
+      cached: false,
+      target_lang: targetLang,
+      translated_subject: translatedSubject,
+      translated_body: translatedBody,
+    });
+  } catch (err) {
+    console.error('[translate] email failed:', err);
+    throw new HttpError(502, `翻译失败：${err?.message || err}`);
+  }
+}
+
 async function apiDeleteEmail(env, user, emailId) {
   const email = await findUserEmail(env, user, emailId);
   if (!email) throw new HttpError(404, '邮件不存在');
-  await env.DB.prepare('DELETE FROM emails WHERE id = ?').bind(emailId).run();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM translations WHERE email_id = ?').bind(emailId),
+    env.DB.prepare('DELETE FROM emails WHERE id = ?').bind(emailId),
+  ]);
   return json({ ok: true });
 }
 
@@ -669,6 +748,9 @@ async function apiAdminDeleteUser(env, user, userId) {
   if (!target) throw new HttpError(404, '用户不存在');
 
   await env.DB.batch([
+    env.DB.prepare(
+      'DELETE FROM translations WHERE email_id IN (SELECT e.id FROM emails e JOIN mailboxes m ON m.id = e.mailbox_id WHERE m.user_id = ?)',
+    ).bind(userId),
     env.DB.prepare(
       'DELETE FROM emails WHERE mailbox_id IN (SELECT id FROM mailboxes WHERE user_id = ?)',
     ).bind(userId),

@@ -45,6 +45,14 @@ const SCHEMA_SQL = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_qq_bind_codes_user ON qq_bind_codes(user_id)`,
+  `CREATE TABLE IF NOT EXISTS translations (
+    email_id INTEGER NOT NULL,
+    target_lang TEXT NOT NULL,
+    translated_subject TEXT NOT NULL DEFAULT '',
+    translated_body TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (email_id, target_lang)
+  )`,
 ];
 
 let readyPromise = null;

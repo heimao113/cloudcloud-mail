@@ -45,6 +45,44 @@ export async function translateText(env, text, config) {
   return await translateWithFree(cfg, input);
 }
 
+export async function translateLongText(env, text, config) {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  const cfg = config || (await getTranslateConfig(env));
+  if (!cfg.enabled) throw new Error('邮件翻译未启用');
+  if (isMostlyTargetLanguage(clean, cfg.targetLang)) return clean;
+
+  const maxTotal = cfg.provider === 'openai' ? 12000 : 3000;
+  const chunkSize = cfg.provider === 'openai' ? 2000 : 300;
+  const truncated = clean.length > maxTotal;
+  const source = truncated ? clean.slice(0, maxTotal) : clean;
+  const chunks = splitIntoChunks(source, chunkSize);
+  const parts = [];
+
+  for (const chunk of chunks) {
+    const translated = await translateText(env, chunk, { ...cfg, enabled: true });
+    parts.push(translated || chunk);
+  }
+
+  let result = parts.join('\n').trim();
+  if (truncated) result += `\n…（内容过长，仅翻译前 ${maxTotal} 字）`;
+  return result;
+}
+
+function splitIntoChunks(text, maxLen) {
+  const chunks = [];
+  let remaining = text;
+  while (remaining.length > maxLen) {
+    let cut = remaining.lastIndexOf('\n', maxLen);
+    if (cut < Math.floor(maxLen * 0.4)) cut = maxLen;
+    const piece = remaining.slice(0, cut).trim();
+    if (piece) chunks.push(piece);
+    remaining = remaining.slice(cut).trim();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
 function isMostlyTargetLanguage(text, targetLang) {
   if (!String(targetLang || '').toLowerCase().startsWith('zh')) return false;
   const compact = text.replace(/\s+/g, '');

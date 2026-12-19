@@ -251,6 +251,7 @@
     .reader-body { padding: 16px 18px 20px; overflow: auto; flex: 1; min-height: 0; }
     .mail-frame { width: 100%; height: 65vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
     .plain-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; line-height: 1.7; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .plain-body.translated-body { background: #faf5ff; border-color: #e9d5ff; }
     .admin-body { padding: 18px; overflow: auto; }
     .admin-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .admin-head h2 { margin: 0; font-size: 18px; }
@@ -372,6 +373,8 @@
         q: '',
         loadingEmails: false,
         reader: null,
+        readerTranslation: null,
+        readerShowTranslation: false,
         adminData: null,
         qqStatus: null,
         authMode: 'login',
@@ -982,6 +985,8 @@
         try {
           const data = await api('/api/emails/' + id);
           state.reader = data.email;
+          state.readerTranslation = null;
+          state.readerShowTranslation = false;
           const item = state.emails.find(function (e) { return e.id === id; });
           if (item && !item.is_read) {
             item.is_read = true;
@@ -1003,12 +1008,20 @@
         if (!mode) mode = hasHtml ? 'html' : 'text';
         if (mode === 'html' && !hasHtml) mode = 'text';
 
+        const translation = state.readerTranslation;
+        const showingTranslation = !!(state.readerShowTranslation && translation);
+        const displaySubject = showingTranslation && translation.translated_subject
+          ? translation.translated_subject
+          : (email.subject || '(无主题)');
+        let translateLabel = '翻译全文';
+        if (translation) translateLabel = showingTranslation ? '显示原文' : '查看译文';
+
         modalRoot.innerHTML =
           '<div class="modal-backdrop" id="reader-backdrop">' +
             '<div class="reader-modal" role="dialog" aria-modal="true">' +
               '<div class="reader-head">' +
                 '<div class="reader-title-wrap">' +
-                  '<h2>' + esc(email.subject || '(无主题)') + '</h2>' +
+                  '<h2>' + esc(displaySubject) + (showingTranslation ? ' <span class="pill admin">译文</span>' : '') + '</h2>' +
                   '<div class="reader-meta">' +
                     '<div><b>发件人：</b>' + esc(email.from_addr || '(未知)') + '</div>' +
                     '<div><b>收件人：</b>' + esc(email.to_addr) + '</div>' +
@@ -1016,7 +1029,8 @@
                   '</div>' +
                 '</div>' +
                 '<div class="reader-actions">' +
-                  (hasHtml && hasText ? '<button class="btn subtle small" id="btn-toggle-body">' + (mode === 'html' ? '显示纯文本' : '显示 HTML') + '</button>' : '') +
+                  '<button class="btn subtle small" id="btn-translate-email">' + translateLabel + '</button>' +
+                  (!showingTranslation && hasHtml && hasText ? '<button class="btn subtle small" id="btn-toggle-body">' + (mode === 'html' ? '显示纯文本' : '显示 HTML') + '</button>' : '') +
                   '<button class="btn danger-soft small" id="btn-delete-email">删除</button>' +
                   '<button class="btn ghost small" id="btn-close-reader">关闭</button>' +
                 '</div>' +
@@ -1026,7 +1040,12 @@
           '</div>';
 
         const bodyEl = document.getElementById('reader-body');
-        if (mode === 'html') {
+        if (showingTranslation) {
+          const pre = document.createElement('pre');
+          pre.className = 'plain-body translated-body';
+          pre.textContent = translation.translated_body || translation.translated_subject || '(无译文内容)';
+          bodyEl.appendChild(pre);
+        } else if (mode === 'html') {
           const iframe = document.createElement('iframe');
           iframe.className = 'mail-frame';
           iframe.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
@@ -1050,6 +1069,14 @@
         document.getElementById('btn-delete-email').addEventListener('click', function () {
           deleteEmail(email.id);
         });
+        document.getElementById('btn-translate-email').addEventListener('click', function () {
+          if (state.readerTranslation) {
+            state.readerShowTranslation = !state.readerShowTranslation;
+            renderReader();
+            return;
+          }
+          translateCurrentEmail();
+        });
         const toggleBtn = document.getElementById('btn-toggle-body');
         if (toggleBtn) {
           toggleBtn.addEventListener('click', function () {
@@ -1058,8 +1085,40 @@
         }
       }
 
+      async function translateCurrentEmail() {
+        const email = state.reader;
+        if (!email) return;
+        const btn = document.getElementById('btn-translate-email');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '翻译中...';
+        }
+        try {
+          const data = await api('/api/emails/' + email.id + '/translate', { method: 'POST' });
+          if (!data.translated) {
+            showToast(data.message || '邮件内容已经是目标语言，无需翻译');
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = '翻译全文';
+            }
+            return;
+          }
+          state.readerTranslation = data;
+          state.readerShowTranslation = true;
+          renderReader();
+        } catch (err) {
+          showToast(err.message || '翻译失败', 'error');
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '翻译全文';
+          }
+        }
+      }
+
       function closeReader() {
         state.reader = null;
+        state.readerTranslation = null;
+        state.readerShowTranslation = false;
         modalRoot.innerHTML = '';
       }
 
