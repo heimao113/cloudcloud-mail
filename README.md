@@ -9,6 +9,7 @@
 - **查看已占用前缀**：侧边栏实时展示所有用户已认领的前缀；创建前缀时自动检查并提示「可以使用 / 已被占用」
 - **收邮件**：通过 Cloudflare Email Routing 接收任意前缀邮件，存入 D1
 - **网页收件箱**：按前缀筛选、全部邮件、搜索发件人/主题/正文、分页、已读/未读、删除；HTML 邮件用沙箱 iframe 安全渲染
+- **QQ 个人通知（可选）**：接入官方 QQ 机器人（QQ 开放平台），每个用户可绑定自己的 QQ，有新邮件时通过机器人**单聊**私信通知（不发群消息）
 - **自动建表**：首次请求/收信时自动执行 `CREATE TABLE IF NOT EXISTS`，升级代码也不会丢数据
 - **安全**：密码 PBKDF2-SHA256 加盐哈希；登录会话用 HMAC 签名 HttpOnly Cookie；会话密钥自动生成并存在 D1，不需要额外 Secret
 
@@ -21,6 +22,7 @@ src/index.js            Worker 入口：页面 + API + email() 收信
 src/db.js               自动建表与 D1 封装
 src/auth.js             密码哈希与会话 Cookie
 src/email.js            postal-mime 解析来信并入库
+src/qq.js               官方 QQ 机器人：Webhook 验签、绑定、单聊通知
 src/ui.html             单页前端（HTML/CSS/JS，无外部资源）
 scripts/prepare-d1.mjs  GitHub Actions 部署前自动查找/创建 D1 并写入 wrangler.toml
 wrangler.toml           Worker / D1 配置
@@ -107,6 +109,40 @@ https://cf-mail.<你的子域>.workers.dev
 2. 把邮件发到 `admin@你的域名`，刷新收件箱即可看到
 3. 把网址发给其他人：他们注册账号 → 创建自己的前缀（创建时会看到哪些前缀已被占用）→ 收取自己的邮件
 4. 管理员点右上角 **「管理」** 可以查看所有用户和已占用前缀、开关新用户注册、删除用户
+
+## QQ 机器人个人通知（可选）
+
+只支持**官方 QQ 机器人单聊通知**，不发送群消息。代码使用 QQ 开放平台官方 API：
+
+- AccessToken：`POST https://bots.qq.com/app/getAppAccessToken`
+- 单聊消息：`POST https://api.bot.qq.com/v2/users/{user_openid}/messages`（自动兼容 `api.sgroup.qq.com`）
+- 回调地址：`https://<你的 Worker 域名>/api/qq/webhook`（自动处理 `op=13` 地址验证和 Ed25519 事件验签）
+
+### 配置步骤
+
+1. 到 [QQ 开放平台](https://q.qq.com/) 创建/打开你的机器人，获取 **AppID** 和 **AppSecret（ClientSecret）**。
+   - 确保机器人已开通「单聊」相关能力，并在事件订阅里开启单聊消息事件 `C2C_MESSAGE_CREATE`（Intent `GROUP_AND_C2C_EVENT`）。
+2. 用管理员账号登录你的 CF Mail 网页 → 右上角 **管理** → 找到 **「QQ 机器人通知（仅个人私聊）」**：
+   - 填写 AppID、ClientSecret → 勾选启用 → 保存
+   - 复制页面上显示的 **回调地址**（形如 `https://cf-mail.xxx.workers.dev/api/qq/webhook`）
+3. 回到 QQ 开放平台 → **开发设置 → 回调配置**：
+   - 回调地址填入上面复制的 URL 并保存（平台会发 `op=13` 验证请求，Worker 会自动返回签名，无需额外操作）
+   - 在事件订阅中勾选单聊事件 `C2C_MESSAGE_CREATE`
+4. 绑定个人 QQ：
+   - 在 QQ 中添加你的机器人为好友，打开与机器人的私聊窗口
+   - 在网页左侧 **「QQ 通知」** 点 **绑定 QQ**，获取 6 位验证码
+   - 在私聊中发送：`绑定 123456`（验证码 10 分钟内有效）
+   - 机器人回复「绑定成功」后，网页点 **我已发送，刷新状态** 即可
+   - 可点 **测试通知** 验证能否收到 QQ 私信
+5. 之后每当有新邮件投递到该用户认领的前缀，Worker 会自动发送 QQ 私聊通知（包含收件地址、发件人、主题、摘要）。
+
+### 注意事项
+
+- 每个用户绑定自己的 QQ，各自只收到自己前缀的邮件通知
+- 用户需要与机器人为好友，并且没有在机器人资料卡中关闭「允许主动发送」，否则主动通知可能失败
+- 主动单聊消息受 QQ 开放平台权限与频控限制；如发送失败，Worker 日志中会记录 `[qq] notify failed`，**不会影响邮件正常入库**
+- 如果 QQ 开放平台开启了 IP 白名单限制，需要注意 Cloudflare Workers 的出口 IP 不固定，可能会导致调用 QQ API 失败；建议关闭 IP 白名单或按平台实际情况调整
+- AppID / ClientSecret 保存在 D1 的 `settings` 表中，接口不会返回 ClientSecret；也可以改用环境变量 `QQ_BOT_APP_ID` / `QQ_BOT_CLIENT_SECRET`（需要自己在 Cloudflare Worker 里设置 Secret，页面配置优先）
 
 ## 本地开发
 

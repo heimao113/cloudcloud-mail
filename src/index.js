@@ -9,18 +9,19 @@ import {
   verifyPassword,
 } from './auth.js';
 import { handleIncomingEmail } from './email.js';
+import { getQqConfig, handleQqWebhook, maskOpenid, sendQqToUser } from './qq.js';
 
 const MAX_MAILBOXES_PER_USER = 20;
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,31}$/;
 const PREFIX_RE = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       await ensureSchema(env);
       const url = new URL(request.url);
       if (url.pathname.startsWith('/api/')) {
-        return await handleApi(request, env, url);
+        return await handleApi(request, env, url, ctx);
       }
       if (request.method === 'GET' || request.method === 'HEAD') {
         return new Response(request.method === 'HEAD' ? null : UI_HTML, {
@@ -46,7 +47,7 @@ export default {
   },
 };
 
-async function handleApi(request, env, url) {
+async function handleApi(request, env, url, ctx) {
   const method = request.method.toUpperCase();
   const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -55,6 +56,7 @@ async function handleApi(request, env, url) {
   if (method === 'POST' && path === '/api/register') return apiRegister(request, env);
   if (method === 'POST' && path === '/api/login') return apiLogin(request, env);
   if (method === 'POST' && path === '/api/logout') return apiLogout(request);
+  if (method === 'POST' && path === '/api/qq/webhook') return handleQqWebhook(request, env, ctx);
 
   const user = await getSessionUser(request, env);
   if (!user) throw new HttpError(401, '未登录或登录已过期');
@@ -66,10 +68,17 @@ async function handleApi(request, env, url) {
   if (method === 'POST' && path === '/api/mailboxes') return apiCreateMailbox(request, env, user);
   if (method === 'GET' && path === '/api/prefixes') return apiListPrefixes(env, user);
   if (method === 'GET' && path === '/api/emails') return apiListEmails(request, env, user, url);
-  if (method === 'GET' && path === '/api/admin/overview') return apiAdminOverview(env, user);
+
+  if (method === 'GET' && path === '/api/qq/status') return apiQqStatus(env, user);
+  if (method === 'POST' && path === '/api/qq/bind-code') return apiQqBindCode(env, user);
+  if (method === 'DELETE' && path === '/api/qq/binding') return apiQqUnbind(env, user);
+  if (method === 'POST' && path === '/api/qq/test') return apiQqTest(env, user);
+
+  if (method === 'GET' && path === '/api/admin/overview') return apiAdminOverview(request, env, user);
   if (method === 'PATCH' && path === '/api/admin/settings') {
     return apiAdminUpdateSettings(request, env, user);
   }
+  if (method === 'PUT' && path === '/api/admin/qq') return apiAdminSaveQq(request, env, user);
 
   let match;
   if ((match = path.match(/^\/api\/mailboxes\/(\d+)$/)) && method === 'DELETE') {
@@ -438,7 +447,76 @@ async function apiDeleteEmail(env, user, emailId) {
   return json({ ok: true });
 }
 
-async function apiAdminOverview(env, user) {
+async function apiQqStatus(env, user) {
+  const config = await getQqConfig(env);
+  const binding = await env.DB
+    .prepare('SELECT openid, created_at FROM qq_bindings WHERE user_id = ?')
+    .bind(user.id)
+    .first();
+  return json({
+    configured: config.configured,
+    enabled: config.enabled,
+    bound: !!binding?.openid,
+    openid_masked: binding?.openid ? maskOpenid(binding.openid) : '',
+    bound_at: binding?.created_at || '',
+  });
+}
+
+async function apiQqBindCode(env, user) {
+  const config = await getQqConfig(env);
+  if (!config.configured) throw new HttpError(400, '管理员尚未配置 QQ 机器人');
+  if (!config.enabled) throw new HttpError(400, 'QQ 通知已关闭');
+
+  const now = Date.now();
+  const expiresAt = now + 10 * 60 * 1000;
+  await env.DB
+    .prepare('DELETE FROM qq_bind_codes WHERE user_id = ? OR expires_at <= ?')
+    .bind(user.id, now)
+    .run();
+
+  let code = '';
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const rand = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000;
+    code = String(rand).padStart(6, '0');
+    try {
+      await env.DB
+        .prepare(
+          'INSERT INTO qq_bind_codes (code, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+        )
+        .bind(code, user.id, expiresAt, new Date().toISOString())
+        .run();
+      break;
+    } catch (err) {
+      if (attempt === 7) throw err;
+      code = '';
+    }
+  }
+  return json({ code, expires_at: expiresAt });
+}
+
+async function apiQqUnbind(env, user) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM qq_bindings WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM qq_bind_codes WHERE user_id = ?').bind(user.id),
+  ]);
+  return json({ ok: true });
+}
+
+async function apiQqTest(env, user) {
+  try {
+    await sendQqToUser(
+      env,
+      user.id,
+      '📬 CF Mail 测试通知\n这是一条来自 CF Mail 的测试消息，QQ 通知配置成功。',
+    );
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, `发送 QQ 通知失败：${err?.message || err}`);
+  }
+  return json({ ok: true });
+}
+
+async function apiAdminOverview(request, env, user) {
   if (!user.is_admin) throw new HttpError(403, '仅管理员可访问');
 
   const usersResult = await env.DB
@@ -462,6 +540,8 @@ async function apiAdminOverview(env, user) {
     .all();
 
   const registrationOpen = (await getSetting(env, 'registration_open', '1')) !== '0';
+  const qqConfig = await getQqConfig(env);
+  const origin = new URL(request.url).origin;
   return json({
     users: (usersResult.results || []).map((u) => ({
       ...u,
@@ -470,6 +550,40 @@ async function apiAdminOverview(env, user) {
     mailboxes: mailboxesResult.results || [],
     registration_open: registrationOpen,
     mail_domain: env.MAIL_DOMAIN || '',
+    qq: {
+      app_id: qqConfig.appId,
+      has_secret: !!qqConfig.clientSecret,
+      enabled: qqConfig.enabled,
+      configured: qqConfig.configured,
+      webhook_url: `${origin}/api/qq/webhook`,
+    },
+  });
+}
+
+async function apiAdminSaveQq(request, env, user) {
+  if (!user.is_admin) throw new HttpError(403, '仅管理员可访问');
+  const body = await readJson(request);
+  const appId = typeof body.app_id === 'string' ? body.app_id.trim() : '';
+  const providedSecret = typeof body.client_secret === 'string' ? body.client_secret.trim() : '';
+  if (!appId) throw new HttpError(400, '请填写 QQ 机器人 AppID');
+
+  const existing = await getQqConfig(env);
+  if (!providedSecret && !existing.clientSecret) {
+    throw new HttpError(400, '请填写 QQ 机器人 ClientSecret');
+  }
+  const enabled = body.enabled === undefined ? existing.enabled : !!body.enabled;
+
+  await setSetting(env, 'qq_app_id', appId);
+  if (providedSecret) await setSetting(env, 'qq_client_secret', providedSecret);
+  await setSetting(env, 'qq_notify_enabled', enabled ? '1' : '0');
+
+  const updated = await getQqConfig(env);
+  return json({
+    ok: true,
+    app_id: updated.appId,
+    has_secret: !!updated.clientSecret,
+    enabled: updated.enabled,
+    configured: updated.configured,
   });
 }
 

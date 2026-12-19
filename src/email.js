@@ -1,5 +1,6 @@
 import PostalMime from 'postal-mime';
 import { ensureSchema } from './db.js';
+import { notifyNewEmail } from './qq.js';
 
 const MAX_BODY_CHARS = 100000;
 
@@ -16,7 +17,7 @@ export async function handleIncomingEmail(message, env) {
   }
 
   const mailbox = await env.DB
-    .prepare('SELECT id FROM mailboxes WHERE prefix = ? COLLATE NOCASE')
+    .prepare('SELECT id, user_id FROM mailboxes WHERE prefix = ? COLLATE NOCASE')
     .bind(prefix)
     .first();
   if (!mailbox) {
@@ -52,6 +53,13 @@ export async function handleIncomingEmail(message, env) {
     )
     .bind(mailbox.id, toAddr, fromAddr, subject, textBody, htmlBody, new Date().toISOString())
     .run();
+
+  await notifyNewEmail(env, mailbox.user_id, {
+    toAddr,
+    fromAddr,
+    subject,
+    snippet: textBody.slice(0, 500),
+  });
 }
 
 function formatAddress(value) {

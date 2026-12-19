@@ -33,6 +33,18 @@ const SCHEMA_SQL = [
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS qq_bindings (
+    user_id INTEGER PRIMARY KEY,
+    openid TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS qq_bind_codes (
+    code TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_qq_bind_codes_user ON qq_bind_codes(user_id)`,
 ];
 
 let readyPromise = null;

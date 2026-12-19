@@ -9,7 +9,8 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "postal-mime": "^2.4.4"
+    "postal-mime": "^2.4.4",
+    "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
     "wrangler": "^4.60.0"
